@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>My Orders</title>
+</head>
+<body>
+  <h1>My Orders</h1>
+  <ul>
+    <% orders.forEach(function(o) { %>
+      <li>
+        <a href="/orders/<%= o.id %>"><%= o.order_number %></a> -
+        <%= o.status %> - <%= o.created_at_display %>
+      </li>
+    <% }); %>
+  </ul>
+  <p><a href="/products">Back to catalogue</a></p>
+</body>
+</html>

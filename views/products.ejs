@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Product Catalogue</title>
+</head>
+<body>
+  <h1>Product Catalogue</h1>
+  <form method="GET" action="/products">
+    <input type="text" name="search" value="<%= search %>" placeholder="Search products" />
+    <button type="submit">Search</button>
+  </form>
+  <ul>
+    <% products.forEach(function(p) { %>
+      <li>
+        <a href="/products/<%= p.id %>"><%= p.name %></a> - $<%= p.price %> (<%= p.stock %> in stock)
+      </li>
+    <% }); %>
+  </ul>
+  <p>
+    <a href="/cart">View cart</a> |
+    <a href="/orders">My orders</a> |
+    <a href="/admin/users">Admin</a> |
+    <a href="/logout">Log out</a>
+  </p>
+</body>
+</html>

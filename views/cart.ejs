@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Cart</title>
+</head>
+<body>
+  <h1>Your Cart</h1>
+  <ul>
+    <% cartItems.forEach(function(item) { %>
+      <li><%= item.product ? item.product.name : 'Unknown product' %> x <%= item.qty %></li>
+    <% }); %>
+  </ul>
+  <form method="POST" action="/checkout">
+    <label>Card number <input type="text" name="cardNumber" /></label><br/>
+    <label>Email <input type="email" name="email" /></label><br/>
+    <label>Order note <textarea name="note"></textarea></label><br/>
+    <button type="submit">Place order</button>
+  </form>
+  <p><a href="/products">Continue shopping</a></p>
+</body>
+</html>

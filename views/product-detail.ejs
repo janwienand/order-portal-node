@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title><%= product.name %></title>
+</head>
+<body>
+  <h1><%= product.name %></h1>
+  <div class="description"><%- descriptionHtml %></div>
+  <p>Price: $<%= product.price %></p>
+  <p>In stock: <%= product.stock %></p>
+  <form method="POST" action="/cart/add">
+    <input type="hidden" name="productId" value="<%= product.id %>" />
+    <label>Quantity <input type="number" name="qty" value="1" /></label>
+    <button type="submit">Add to cart</button>
+  </form>
+  <p><a href="/products">Back to catalogue</a></p>
+</body>
+</html>

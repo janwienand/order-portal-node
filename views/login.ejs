@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Order Portal - Login</title>
+</head>
+<body>
+  <h1>Order Portal</h1>
+  <% if (error) { %>
+    <p style="color:red;"><%= error %></p>
+  <% } %>
+  <form method="POST" action="/login">
+    <label>Username <input type="text" name="username" /></label><br/>
+    <label>Password <input type="password" name="password" /></label><br/>
+    <button type="submit">Log in</button>
+  </form>
+  <h2>Forgot password?</h2>
+  <form method="POST" action="/reset-password">
+    <label>Email <input type="email" name="email" /></label>
+    <button type="submit">Reset</button>
+  </form>
+</body>
+</html>

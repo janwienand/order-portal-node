@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Order <%= order.order_number %></title>
+</head>
+<body>
+  <h1>Order <%= order.order_number %></h1>
+  <p>Status: <%= order.status %></p>
+  <p>Created: <%= order.created_at %></p>
+
+  <h2>Items</h2>
+  <ul>
+    <% items.forEach(function(item) { %>
+      <li><%= item.name %> x <%= item.quantity %> - $<%= item.price %></li>
+    <% }); %>
+  </ul>
+
+  <h2>Note</h2>
+  <div class="note"><%- order.note %></div>
+  <form method="POST" action="/orders/<%= order.id %>/note">
+    <textarea name="note"><%= order.note %></textarea>
+    <button type="submit">Update note</button>
+  </form>
+
+  <h2>Attachment</h2>
+  <% if (order.attachment) { %>
+    <p><a href="/download?file=<%= order.attachment %>">Download attachment</a></p>
+  <% } %>
+  <form method="POST" action="/orders/<%= order.id %>/attachment" enctype="multipart/form-data">
+    <input type="file" name="attachment" />
+    <button type="submit">Upload attachment</button>
+  </form>
+
+  <p><a href="/orders">Back to orders</a></p>
+</body>
+</html>
