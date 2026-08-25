@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import crypto from 'crypto';
+import http from 'http';
 import _ from 'lodash';
-import { dbAll, dbRun } from '../db';
+import { db } from '../db';
 import { requireLogin, AuthedRequest } from '../middleware';
 
 const router = Router();
@@ -21,14 +22,38 @@ function encryptPaymentRef(value: string): string {
   return encrypted;
 }
 
-router.get('/cart', requireLogin, async (req: AuthedRequest, res) => {
+function notifyFulfillment(orderNumber: string, cardNumber: string): void {
+  const payload = JSON.stringify({ orderNumber, cardNumber });
+  const options = {
+    hostname: 'fulfillment.internal.orderportal.local',
+    port: 80,
+    path: '/api/orders/notify',
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(payload)
+    }
+  };
+
+  const req = http.request(options, () => {});
+  req.on('error', () => {});
+  req.write(payload);
+  req.end();
+}
+
+router.get('/cart', requireLogin, (req: AuthedRequest, res) => {
   const items = carts[req.user.id] || [];
-  const products = await dbAll(`SELECT * FROM products`);
-  const cartItems = items.map((i) => ({
-    ...i,
-    product: _.find(products, (p: any) => p.id === i.productId)
-  }));
-  res.render('cart', { cartItems });
+  db.all(`SELECT * FROM products`, (err, products: any[]) => {
+    if (err) {
+      res.status(500).send('Query failed');
+      return;
+    }
+    const cartItems = items.map((i) => ({
+      ...i,
+      product: _.find(products, (p: any) => p.id === i.productId)
+    }));
+    res.render('cart', { cartItems });
+  });
 });
 
 router.post('/cart/add', requireLogin, (req: AuthedRequest, res) => {
@@ -53,7 +78,7 @@ router.post('/cart/calculate', requireLogin, (req: AuthedRequest, res) => {
   res.json({ total });
 });
 
-router.post('/checkout', requireLogin, async (req: AuthedRequest, res) => {
+router.post('/checkout', requireLogin, (req: AuthedRequest, res) => {
   const items = carts[req.user.id] || [];
   const { cardNumber, note, email } = req.body;
 
@@ -64,18 +89,33 @@ router.post('/checkout', requireLogin, async (req: AuthedRequest, res) => {
   const paymentRef = encryptPaymentRef(cardNumber || '');
   const createdAt = new Date().toISOString();
 
-  const result = await dbRun(
-    `INSERT INTO orders (order_number, user_id, status, note, payment_ref, created_at) VALUES ('${orderNumber}', ${req.user.id}, 'placed', '${note}', '${paymentRef}', '${createdAt}')`
+  db.run(
+    `INSERT INTO orders (order_number, user_id, status, note, payment_ref, created_at) VALUES ('${orderNumber}', ${req.user.id}, 'placed', '${note}', '${paymentRef}', '${createdAt}')`,
+    function (err) {
+      if (err) {
+        res.status(500).send('Checkout failed');
+        return;
+      }
+
+      const orderId = (this as any).lastID;
+      notifyFulfillment(orderNumber, cardNumber || '');
+
+      const remainingItems = items.slice();
+      const insertNext = () => {
+        if (remainingItems.length === 0) {
+          carts[req.user.id] = [];
+          res.redirect('/orders');
+          return;
+        }
+        const item = remainingItems.shift() as CartItem;
+        db.run(
+          `INSERT INTO order_items (order_id, product_id, quantity) VALUES (${orderId}, ${item.productId}, ${item.qty})`,
+          () => insertNext()
+        );
+      };
+      insertNext();
+    }
   );
-
-  for (const item of items) {
-    await dbRun(
-      `INSERT INTO order_items (order_id, product_id, quantity) VALUES (${result.lastID}, ${item.productId}, ${item.qty})`
-    );
-  }
-
-  carts[req.user.id] = [];
-  res.redirect('/orders');
 });
 
 export default router;

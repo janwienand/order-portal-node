@@ -5,11 +5,16 @@
 </head>
 <body>
   <h1>My Orders</h1>
+  <form method="GET" action="/orders/search">
+    <input type="text" name="q" placeholder="Search orders" />
+    <button type="submit">Search</button>
+  </form>
   <ul>
     <% orders.forEach(function(o) { %>
       <li>
         <a href="/orders/<%= o.id %>"><%= o.order_number %></a> -
-        <%= o.status %> - <%= o.created_at_display %>
+        <%= o.status %> - <%= o.created_at_display %> -
+        <a href="/orders/<%= o.id %>/invoice">Invoice</a>
       </li>
     <% }); %>
   </ul>

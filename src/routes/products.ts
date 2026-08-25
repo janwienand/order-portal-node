@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import marked = require('marked');
-import { dbAll, dbGet } from '../db';
+import { db } from '../db';
 
 const router = Router();
 
-router.get('/products', async (req, res) => {
+router.get('/products', (req, res) => {
   const search = (req.query.search as string) || '';
   const view = req.query.view as string;
 
@@ -16,32 +16,40 @@ router.get('/products', async (req, res) => {
     ? `SELECT * FROM products WHERE name LIKE '%${search}%' OR description LIKE '%${search}%'`
     : `SELECT * FROM products`;
 
-  const products = await dbAll(sql);
+  db.all(sql, (err, products: any[]) => {
+    if (err) {
+      res.status(500).send('Query failed');
+      return;
+    }
 
-  if (search && products.length === 0) {
-    res.send(
-      `<html><body><p>No products found matching "${search}"</p><p><a href="/products">Back to catalogue</a></p></body></html>`
-    );
-    return;
-  }
+    if (search && products.length === 0) {
+      res.send(
+        `<html><body><p>No products found matching "${search}"</p><p><a href="/products">Back to catalogue</a></p></body></html>`
+      );
+      return;
+    }
 
-  res.render('products', { products, search });
+    res.render('products', { products, search });
+  });
 });
 
-router.get('/products/:id', async (req, res) => {
+router.get('/products/:id', (req, res) => {
   const source = req.query.source as string;
   if (source) {
     res.setHeader('X-Product-Source', source);
   }
 
-  const product = await dbGet(`SELECT * FROM products WHERE id = ${req.params.id}`);
-  if (!product) {
-    res.status(404).send('Product not found');
-    return;
-  }
+  db.get(`SELECT * FROM products WHERE id = ${req.params.id}`, (err, product: any) => {
+    if (err || !product) {
+      res.status(404).send('Product not found');
+      return;
+    }
 
-  const descriptionHtml = marked(product.description || '');
-  res.render('product-detail', { product, descriptionHtml });
+    res.cookie('lastViewedProduct', product.id);
+
+    const descriptionHtml = marked(product.description || '');
+    res.render('product-detail', { product, descriptionHtml });
+  });
 });
 
 export default router;

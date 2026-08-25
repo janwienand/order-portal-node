@@ -3,33 +3,6 @@ import crypto from 'crypto';
 
 export const db = new sqlite3.Database(':memory:');
 
-export function dbAll(sql: string): Promise<any[]> {
-  return new Promise((resolve, reject) => {
-    db.all(sql, (err, rows) => {
-      if (err) reject(err);
-      else resolve(rows);
-    });
-  });
-}
-
-export function dbGet(sql: string): Promise<any> {
-  return new Promise((resolve, reject) => {
-    db.get(sql, (err, row) => {
-      if (err) reject(err);
-      else resolve(row);
-    });
-  });
-}
-
-export function dbRun(sql: string): Promise<{ lastID: number }> {
-  return new Promise((resolve, reject) => {
-    db.run(sql, function (err) {
-      if (err) reject(err);
-      else resolve({ lastID: (this as any).lastID });
-    });
-  });
-}
-
 function md5(value: string): string {
   return crypto.createHash('md5').update(value).digest('hex');
 }

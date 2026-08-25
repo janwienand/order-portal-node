@@ -1,15 +1,20 @@
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { dbAll } from '../db';
+import { db } from '../db';
 import { requireLogin } from '../middleware';
 
 const router = Router();
 const logsDir = path.join(__dirname, '..', '..', 'logs');
 
-router.get('/admin/users', requireLogin, async (req, res) => {
-  const users = await dbAll(`SELECT * FROM users`);
-  res.render('admin', { users });
+router.get('/admin/users', requireLogin, (req, res) => {
+  db.all(`SELECT * FROM users`, (err, users: any[]) => {
+    if (err) {
+      res.status(500).send('Query failed');
+      return;
+    }
+    res.render('admin', { users });
+  });
 });
 
 router.get('/admin/logs', requireLogin, (req, res) => {

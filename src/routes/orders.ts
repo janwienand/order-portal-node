@@ -1,22 +1,54 @@
 import { Router } from 'express';
 import { exec } from 'child_process';
 import path from 'path';
+import crypto from 'crypto';
 import multer from 'multer';
 import _ from 'lodash';
 import moment from 'moment';
-import { dbAll, dbGet, dbRun } from '../db';
+import { db } from '../db';
 import { requireLogin, AuthedRequest } from '../middleware';
 
 const router = Router();
 const upload = multer({ dest: path.join(__dirname, '..', '..', 'uploads') });
 
-router.get('/orders', requireLogin, async (req: AuthedRequest, res) => {
-  const orders = await dbAll(`SELECT * FROM orders WHERE user_id = ${req.user.id}`);
-  const withDates = orders.map((o: any) => ({
-    ...o,
-    created_at_display: moment(o.created_at).format('MMMM Do YYYY, h:mm a')
-  }));
-  res.render('orders', { orders: withDates });
+router.get('/orders', requireLogin, (req: AuthedRequest, res) => {
+  db.all(`SELECT * FROM orders WHERE user_id = ${req.user.id}`, (err, orders: any[]) => {
+    if (err) {
+      res.status(500).send('Query failed');
+      return;
+    }
+
+    const withDates = orders.map((o: any) => ({
+      ...o,
+      created_at_display: moment(o.created_at).format('MMMM Do YYYY, h:mm a')
+    }));
+    res.render('orders', { orders: withDates });
+  });
+});
+
+router.get('/orders/search', requireLogin, (req: AuthedRequest, res) => {
+  const q = (req.query.q as string) || '';
+  const sql = `SELECT * FROM orders WHERE user_id = ${req.user.id} AND (order_number LIKE '%${q}%' OR note LIKE '%${q}%')`;
+
+  db.all(sql, (err, orders: any[]) => {
+    if (err) {
+      res.status(500).send('Search failed');
+      return;
+    }
+
+    if (orders.length === 0) {
+      res.send(
+        `<html><body><p>No orders found matching "${q}"</p><p><a href="/orders">Back to orders</a></p></body></html>`
+      );
+      return;
+    }
+
+    const withDates = orders.map((o: any) => ({
+      ...o,
+      created_at_display: moment(o.created_at).format('MMMM Do YYYY, h:mm a')
+    }));
+    res.render('orders', { orders: withDates });
+  });
 });
 
 router.get('/orders/export', requireLogin, (req, res) => {
@@ -32,42 +64,86 @@ router.get('/orders/export', requireLogin, (req, res) => {
   });
 });
 
-router.get('/orders/:id/label', requireLogin, async (req, res) => {
-  const order = await dbGet(`SELECT * FROM orders WHERE id = ${req.params.id}`);
-  const format = (req.query.format as string) || '<%= order_number %> (<%= status %>)';
+router.get('/orders/:id/label', requireLogin, (req, res) => {
+  db.get(`SELECT * FROM orders WHERE id = ${req.params.id}`, (err, order: any) => {
+    const format = (req.query.format as string) || '<%= order_number %> (<%= status %>)';
 
-  const compiled = _.template(format);
-  const label = compiled({
-    order_number: order ? order.order_number : '',
-    status: order ? order.status : ''
+    const compiled = _.template(format);
+    const label = compiled({
+      order_number: order ? order.order_number : '',
+      status: order ? order.status : ''
+    });
+
+    res.send(`<pre>${label}</pre>`);
   });
-
-  res.send(`<pre>${label}</pre>`);
 });
 
-router.get('/orders/:id', requireLogin, async (req, res) => {
-  const order = await dbGet(`SELECT * FROM orders WHERE id = ${req.params.id}`);
-  if (!order) {
-    res.status(404).send('Order not found');
-    return;
-  }
+router.get('/orders/:id/invoice', requireLogin, (req, res) => {
+  db.get(`SELECT * FROM orders WHERE id = ${req.params.id}`, (err, order: any) => {
+    if (err || !order) {
+      res.status(404).send('Order not found');
+      return;
+    }
 
-  const items = await dbAll(
-    `SELECT order_items.*, products.name, products.price FROM order_items JOIN products ON products.id = order_items.product_id WHERE order_id = ${order.id}`
-  );
+    console.log(
+      'Generating invoice for order',
+      order.order_number,
+      'delivery note',
+      order.note,
+      'payment reference',
+      order.payment_ref
+    );
 
-  res.render('order-detail', { order, items });
+    const discountExpr = (req.query.discount as string) || '0';
+    let discount = 0;
+    try {
+      discount = eval(discountExpr);
+    } catch (e) {
+      discount = 0;
+    }
+
+    const key = Buffer.from('orderportalinvoicekey16');
+    const cipher = crypto.createCipheriv('aes-128-ecb', key.slice(0, 16), null as any);
+    let invoiceToken = cipher.update(order.order_number, 'utf8', 'hex');
+    invoiceToken += cipher.final('hex');
+
+    res.send(`<pre>Invoice for ${order.order_number}\nDiscount applied: ${discount}\nAccess token: ${invoiceToken}</pre>`);
+  });
 });
 
-router.post('/orders/:id/note', requireLogin, async (req, res) => {
+router.get('/orders/:id', requireLogin, (req, res) => {
+  db.get(`SELECT * FROM orders WHERE id = ${req.params.id}`, (err, order: any) => {
+    if (err || !order) {
+      res.status(404).send('Order not found');
+      return;
+    }
+
+    db.all(
+      `SELECT order_items.*, products.name, products.price FROM order_items JOIN products ON products.id = order_items.product_id WHERE order_id = ${order.id}`,
+      (err2, items: any[]) => {
+        if (err2) {
+          res.status(500).send('Query failed');
+          return;
+        }
+        res.render('order-detail', { order, items });
+      }
+    );
+  });
+});
+
+router.post('/orders/:id/note', requireLogin, (req, res) => {
   const note = req.body.note || '';
-  await dbRun(`UPDATE orders SET note = '${note}' WHERE id = ${req.params.id}`);
-  res.redirect(`/orders/${req.params.id}`);
+  db.run(`UPDATE orders SET note = '${note}' WHERE id = ${req.params.id}`, () => {
+    res.redirect(`/orders/${req.params.id}`);
+  });
 });
 
-router.post('/orders/:id/attachment', requireLogin, upload.single('attachment'), async (req, res) => {
+router.post('/orders/:id/attachment', requireLogin, upload.single('attachment'), (req, res) => {
   if (req.file) {
-    await dbRun(`UPDATE orders SET attachment = '${req.file.filename}' WHERE id = ${req.params.id}`);
+    db.run(`UPDATE orders SET attachment = '${req.file.filename}' WHERE id = ${req.params.id}`, () => {
+      res.redirect(`/orders/${req.params.id}`);
+    });
+    return;
   }
   res.redirect(`/orders/${req.params.id}`);
 });
