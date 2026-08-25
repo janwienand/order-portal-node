@@ -44,12 +44,24 @@ router.post('/admin/settings', requireLogin, (req, res) => {
   encrypted += cipher.final('hex');
 
   settings[key] = encrypted;
-  res.send(`Setting "${key}" saved.`);
+  res.type('text/plain').send(`Setting "${key}" saved.`);
 });
 
 router.get('/admin/logs', requireLogin, (req, res) => {
   const file = (req.query.file as string) || 'app.log';
-  const filePath = path.join(logsDir, file);
+  
+  // Sanitize the filename to prevent path traversal
+  const sanitizedFile = path.basename(file);
+  const filePath = path.join(logsDir, sanitizedFile);
+  
+  // Verify the resolved path is still within logsDir
+  const resolvedPath = path.resolve(filePath);
+  const resolvedLogsDir = path.resolve(logsDir);
+  
+  if (!resolvedPath.startsWith(resolvedLogsDir + path.sep) && resolvedPath !== resolvedLogsDir) {
+    res.status(403).send('Access denied');
+    return;
+  }
 
   fs.readFile(filePath, 'utf8', (err, data) => {
     if (err) {
