@@ -1,0 +1,165 @@
+# Everything visible in the Actions tab is named after what it does, not after the
+# tool that does it.
+
+name: Application security
+
+# Pull requests only ever run the component check, and only when a dependency
+# actually changed. Source code analysis runs on main and on demand, never on a
+# pull request: this repository carries a batch of automated remediation pull
+# requests, and a full source analysis on each of them would be slow and noisy.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+
+jobs:
+
+  static-analysis:
+    name: Static code analysis
+    runs-on: ubuntu-latest
+    # Never on a pull request. See the trigger comment above.
+    if: github.event_name != 'pull_request'
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      - name: Set up the build environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up the analysis tooling
+        uses: fortify/github-action/setup@v3
+        with:
+          fcli: latest
+          sc-client: latest
+
+      # The compiled output is excluded on purpose: it carries the same logic as
+      # the sources and would report every finding a second time.
+      - name: Analyse the source code
+        env:
+          FOD_URL: https://api.eu.fortify.com
+          FOD_TENANT: ${{ secrets.FOD_TENANT }}
+          FOD_USER: ${{ secrets.FOD_USER }}
+          FOD_PASSWORD: ${{ secrets.FOD_PAT }}
+          FOD_RELEASE: ${{ vars.FOD_RELEASE }}
+        run: |
+          fcli fod session login --url "$FOD_URL" -t "$FOD_TENANT" -u "$FOD_USER" -p "$FOD_PASSWORD"
+          scancentral package -bt none -o package.zip \
+            -exclude "**/dist/**" \
+            -exclude "**/node_modules/**" \
+            -exclude "**/logs/**"
+          fcli fod sast-scan start --rel "$FOD_RELEASE" -f package.zip --store scan
+          fcli fod sast-scan wait-for ::scan:: --interval 30s --timeout 90m
+
+      # `if: always()`: the policy evaluation below fails the job by design when
+      # the release does not pass. The findings still exist and must be published
+      # regardless of that outcome.
+      - name: Publish the findings to the security overview
+        if: always()
+        env:
+          FOD_URL: https://api.eu.fortify.com
+          FOD_TENANT: ${{ secrets.FOD_TENANT }}
+          FOD_USER: ${{ secrets.FOD_USER }}
+          FOD_PASSWORD: ${{ secrets.FOD_PAT }}
+          FOD_RELEASE: ${{ vars.FOD_RELEASE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fcli fod session login --url "$FOD_URL" -t "$FOD_TENANT" -u "$FOD_USER" -p "$FOD_PASSWORD"
+          fcli fod action run github-sast-report --rel "$FOD_RELEASE" --file findings.sarif
+
+          # The category has to travel inside the file. Passing it as an upload
+          # parameter is not enough for the overview to keep the result sets apart.
+          python3 - <<'PY'
+          import json
+          with open('findings.sarif') as f:
+              doc = json.load(f)
+          for run in doc.get('runs', []):
+              run['automationDetails'] = {'id': 'source-code-analysis/'}
+          with open('findings.sarif', 'w') as f:
+              json.dump(doc, f)
+          PY
+
+          gzip -c findings.sarif | base64 | tr -d '\n' > findings.sarif.b64
+          gh api --method POST \
+            "/repos/${GITHUB_REPOSITORY}/code-scanning/sarifs" \
+            -f "commit_sha=${GITHUB_SHA}" \
+            -f "ref=refs/heads/main" \
+            -F "sarif=@findings.sarif.b64"
+
+      - name: Evaluate the source findings against policy
+        env:
+          FOD_URL: https://api.eu.fortify.com
+          FOD_TENANT: ${{ secrets.FOD_TENANT }}
+          FOD_USER: ${{ secrets.FOD_USER }}
+          FOD_PASSWORD: ${{ secrets.FOD_PAT }}
+          FOD_RELEASE: ${{ vars.FOD_RELEASE }}
+        run: |
+          fcli fod session login --url "$FOD_URL" -t "$FOD_TENANT" -u "$FOD_USER" -p "$FOD_PASSWORD"
+          fcli fod action run check-policy --rel "$FOD_RELEASE"
+
+  open-source-analysis:
+    name: Open source analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      - name: Set up the build environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install the analysis tooling
+        run: |
+          curl -LsS https://github.com/debricked/cli/releases/download/release-v2/cli_linux_x86_64.tar.gz \
+            | tar -xz debricked
+          sudo mv debricked /usr/local/bin/debricked
+          debricked --version
+
+      - name: Resolve the dependency tree
+        run: debricked resolve
+
+      # The result is filed under a dedicated branch name on purpose. Filing it
+      # under the source branch would overwrite that branch's component data and
+      # disable the remediation offer that belongs to it.
+      - name: Evaluate components against policy
+        env:
+          DEBRICKED_TOKEN: ${{ secrets.DEBRICKED_TOKEN }}
+        run: |
+          if [ -z "$DEBRICKED_TOKEN" ]; then
+            echo "::error::No analysis credentials configured for this repository."
+            exit 1
+          fi
+          debricked scan -t "$DEBRICKED_TOKEN" -b ci/scan
+
+  release-gate:
+    name: Release gate
+    runs-on: ubuntu-latest
+    needs: [static-analysis, open-source-analysis]
+    if: always()
+    steps:
+      - name: Decide whether this release may proceed
+        run: |
+          CODE="${{ needs.static-analysis.result }}"
+          DEPS="${{ needs.open-source-analysis.result }}"
+          echo "Source code analysis ..... $CODE"
+          echo "Component analysis ....... $DEPS"
+          # "skipped" is a valid outcome: on a pull request only the component
+          # check runs, and that check alone decides the gate.
+          for r in "$CODE" "$DEPS"; do
+            case "$r" in
+              success|skipped) ;;
+              *) echo "::error::A check did not pass. This build is blocked."; exit 1 ;;
+            esac
+          done
+          echo "Every check that ran passed. This build may proceed."
