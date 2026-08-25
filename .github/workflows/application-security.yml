@@ -129,9 +129,10 @@ jobs:
       - name: Resolve the dependency tree
         run: debricked resolve
 
-      # The result is filed under a dedicated branch name on purpose. Filing it
-      # under the source branch would overwrite that branch's component data and
-      # disable the remediation offer that belongs to it.
+      # The result is filed under a dedicated project name on purpose. Filing it
+      # under the repository's own name would rebind that project to this
+      # pipeline and switch off the automated dependency updates that belong to
+      # it. A separate project keeps the two apart.
       - name: Evaluate components against policy
         env:
           DEBRICKED_TOKEN: ${{ secrets.DEBRICKED_TOKEN }}
@@ -140,7 +141,11 @@ jobs:
             echo "::error::No analysis credentials configured for this repository."
             exit 1
           fi
-          debricked scan -t "$DEBRICKED_TOKEN" -b ci/scan
+          debricked scan -t "$DEBRICKED_TOKEN" \
+            -r "${GITHUB_REPOSITORY}-pipeline" \
+            -u "https://github.com/${GITHUB_REPOSITORY}" \
+            -b "${GITHUB_REF_NAME}" \
+            -c "${GITHUB_SHA}"
 
   release-gate:
     name: Release gate
