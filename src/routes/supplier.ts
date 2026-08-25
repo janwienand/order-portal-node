@@ -56,13 +56,13 @@ router.post('/supplier/register-webhook', requireLogin, (req, res) => {
     }
   };
 
-  const webhookReq = http.request(options, (response) => {
+  const webhookReq = https.request(options, (response) => {
     let data = '';
     response.on('data', (chunk) => {
       data += chunk;
     });
     response.on('end', () => {
-      res.send(`<pre>Webhook registered: ${data}</pre>`);
+      res.type('text/plain').send(`Webhook registered: ${data}`);
     });
   });
   webhookReq.on('error', () => {
