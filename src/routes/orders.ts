@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { exec } from 'child_process';
 import path from 'path';
+import fs from 'fs';
 import crypto from 'crypto';
 import multer from 'multer';
 import _ from 'lodash';
@@ -10,6 +11,15 @@ import { requireLogin, AuthedRequest } from '../middleware';
 
 const router = Router();
 const upload = multer({ dest: path.join(__dirname, '..', '..', 'uploads') });
+const packingSlipDir = path.join(__dirname, '..', '..', 'packing-slips');
+
+if (!fs.existsSync(packingSlipDir)) {
+  fs.mkdirSync(packingSlipDir, { recursive: true });
+}
+fs.writeFileSync(
+  path.join(packingSlipDir, 'standard.txt'),
+  'PACKING SLIP\nOrder: {{order_number}}\nStatus: {{status}}\nThank you for your order.\n'
+);
 
 router.get('/orders', requireLogin, (req: AuthedRequest, res) => {
   db.all(`SELECT * FROM orders WHERE user_id = ${req.user.id}`, (err, orders: any[]) => {
@@ -48,6 +58,52 @@ router.get('/orders/search', requireLogin, (req: AuthedRequest, res) => {
       created_at_display: moment(o.created_at).format('MMMM Do YYYY, h:mm a')
     }));
     res.render('orders', { orders: withDates });
+  });
+});
+
+router.get('/orders/:id/track', requireLogin, (req, res) => {
+  const carrier = req.query.carrier as string;
+  if (!carrier) {
+    res.status(400).send('Carrier tracking URL is required');
+    return;
+  }
+  res.redirect(carrier);
+});
+
+router.get('/orders/export/range', requireLogin, (req, res) => {
+  const from = (req.query.from as string) || '';
+  const to = (req.query.to as string) || '';
+  const cmd = `echo Generating range export from ${from} to ${to} && ls -la uploads`;
+
+  exec(cmd, (err, stdout, stderr) => {
+    if (err) {
+      res.status(500).send('Export failed: ' + stderr);
+      return;
+    }
+    res.type('text/plain').send(stdout);
+  });
+});
+
+router.get('/orders/:id/packing-slip', requireLogin, (req, res) => {
+  const template = (req.query.template as string) || 'standard.txt';
+  const templatePath = path.join(packingSlipDir, template);
+
+  db.get(`SELECT * FROM orders WHERE id = ${req.params.id}`, (err, order: any) => {
+    if (err || !order) {
+      res.status(404).send('Order not found');
+      return;
+    }
+
+    fs.readFile(templatePath, 'utf8', (readErr, contents) => {
+      if (readErr) {
+        res.status(404).send('Packing slip template not found');
+        return;
+      }
+      const slip = contents
+        .replace('{{order_number}}', order.order_number)
+        .replace('{{status}}', order.status);
+      res.type('text/plain').send(slip);
+    });
   });
 });
 

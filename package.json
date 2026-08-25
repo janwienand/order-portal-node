@@ -20,7 +20,8 @@
     "sqlite3": "5.0.2",
     "minimist": "1.2.0",
     "moment": "2.29.1",
-    "marked": "0.7.0"
+    "marked": "0.7.0",
+    "mysql": "2.18.1"
   },
   "devDependencies": {
     "typescript": "^5.4.0",
@@ -31,6 +32,7 @@
     "@types/multer": "^1.4.11",
     "@types/ejs": "^3.1.5",
     "@types/cookie-parser": "^1.4.6",
-    "@types/minimist": "^1.2.5"
+    "@types/minimist": "^1.2.5",
+    "@types/mysql": "^2.15.27"
   }
 }

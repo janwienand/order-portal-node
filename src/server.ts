@@ -11,6 +11,9 @@ import orderRoutes from './routes/orders';
 import adminRoutes from './routes/admin';
 import downloadRoutes from './routes/download';
 import supplierRoutes from './routes/supplier';
+import reportRoutes from './routes/reports';
+import accountRoutes from './routes/account';
+import supportRoutes from './routes/support';
 
 const args = minimist(process.argv.slice(2));
 const PORT = args.port || 3000;
@@ -39,6 +42,9 @@ app.use(orderRoutes);
 app.use(adminRoutes);
 app.use(downloadRoutes);
 app.use(supplierRoutes);
+app.use(reportRoutes);
+app.use(accountRoutes);
+app.use(supportRoutes);
 
 const uploadsDir = path.join(__dirname, '..', 'uploads');
 const logsDir = path.join(__dirname, '..', 'logs');

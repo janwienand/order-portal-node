@@ -1,11 +1,14 @@
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { db } from '../db';
 import { requireLogin } from '../middleware';
 
 const router = Router();
 const logsDir = path.join(__dirname, '..', '..', 'logs');
+const settingsKey = Buffer.from('orderportalsettingskey!');
+const settings: Record<string, string> = {};
 
 router.get('/admin/users', requireLogin, (req, res) => {
   db.all(`SELECT * FROM users`, (err, users: any[]) => {
@@ -15,6 +18,33 @@ router.get('/admin/users', requireLogin, (req, res) => {
     }
     res.render('admin', { users });
   });
+});
+
+router.get('/admin/settings', requireLogin, (req, res) => {
+  res.send(`
+    <html>
+      <body>
+        <h1>Admin Settings</h1>
+        <form method="POST" action="/admin/settings">
+          <label>Key <input type="text" name="key" /></label>
+          <label>Value <input type="text" name="value" /></label>
+          <button type="submit">Save</button>
+        </form>
+      </body>
+    </html>
+  `);
+});
+
+router.post('/admin/settings', requireLogin, (req, res) => {
+  const key = req.body.key || '';
+  const value = req.body.value || '';
+
+  const cipher = crypto.createCipheriv('aes-128-ecb', settingsKey.slice(0, 16), null as any);
+  let encrypted = cipher.update(value, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+
+  settings[key] = encrypted;
+  res.send(`Setting "${key}" saved.`);
 });
 
 router.get('/admin/logs', requireLogin, (req, res) => {

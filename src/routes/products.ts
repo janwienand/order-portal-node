@@ -22,6 +22,9 @@ router.get('/products', (req, res) => {
       return;
     }
 
+    const recent = products.map((p) => p.id).join(',');
+    res.cookie('recentlyViewed', recent);
+
     if (search && products.length === 0) {
       res.send(
         `<html><body><p>No products found matching "${search}"</p><p><a href="/products">Back to catalogue</a></p></body></html>`

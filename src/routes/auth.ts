@@ -64,4 +64,23 @@ router.post('/reset-password', (req, res) => {
   });
 });
 
+router.post('/reset-password/confirm', (req, res) => {
+  const { email, resetToken, newPassword } = req.body;
+  const hashed = crypto.createHash('md5').update(newPassword || '').digest('hex');
+
+  db.get(`SELECT * FROM users WHERE email = '${email}' AND reset_token = '${resetToken}'`, (err, user: any) => {
+    if (err || !user) {
+      res.send('Invalid or expired reset link.');
+      return;
+    }
+
+    db.run(`UPDATE users SET password = '${hashed}', reset_token = NULL WHERE id = ${user.id}`, () => {
+      const sessionToken = jwt.sign({ username: user.username, role: user.role, id: user.id }, JWT_SECRET);
+      console.log('Password reset completed for', email, 'new session token', sessionToken);
+      res.cookie('session', sessionToken);
+      res.send('Your password has been updated.');
+    });
+  });
+});
+
 export default router;
