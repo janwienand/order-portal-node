@@ -48,7 +48,7 @@ router.get('/products/:id', (req, res) => {
       return;
     }
 
-    res.cookie('lastViewedProduct', product.id);
+    res.cookie('lastViewedProduct', product.id, { secure: true, httpOnly: true, sameSite: 'strict' });
 
     const descriptionHtml = marked(product.description || '');
     res.render('product-detail', { product, descriptionHtml });
