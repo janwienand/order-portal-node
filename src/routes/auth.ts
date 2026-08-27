@@ -50,7 +50,9 @@ router.post('/login', (req, res) => {
 router.get('/logout', (req, res) => {
   res.clearCookie('session');
   const returnTo = (req.query.returnTo as string) || '/login';
-  res.redirect(returnTo);
+  // Validate that returnTo is a relative path (starts with /) and doesn't contain protocol
+  const isValidLocalRedirect = returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') && !/^https?:\/\//i.test(returnTo);
+  res.redirect(isValidLocalRedirect ? returnTo : '/login');
 });
 
 router.post('/reset-password', (req, res) => {
