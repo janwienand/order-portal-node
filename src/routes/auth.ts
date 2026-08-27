@@ -18,11 +18,11 @@ router.post('/login', (req, res) => {
   const { username, password } = req.body;
   const next = req.query.next as string;
 
-  console.log('Login attempt for user', username, 'with password', password);
+  console.log('Login attempt for user', username);
 
   if (username === ADMIN_USER && password === ADMIN_PASS) {
     const token = jwt.sign({ username, role: 'admin' }, 'orderportal-signing-key-2019');
-    res.cookie('session', token);
+    res.cookie('session', token, { secure: true, httpOnly: true, sameSite: 'strict' });
     res.redirect(next || '/products');
     return;
   }
