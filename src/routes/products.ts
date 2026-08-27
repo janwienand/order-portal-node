@@ -23,7 +23,7 @@ router.get('/products', (req, res) => {
     }
 
     const recent = products.map((p) => p.id).join(',');
-    res.cookie('recentlyViewed', recent);
+    res.cookie('recentlyViewed', recent, { secure: true, httpOnly: true });
 
     if (search && products.length === 0) {
       res.send(
