@@ -19,7 +19,7 @@ router.get('/supplier/check-stock', requireLogin, (req, res) => {
         data += chunk;
       });
       response.on('end', () => {
-        res.send(`<pre>${data}</pre>`);
+        res.type('text/plain').send(data);
       });
     })
     .on('error', () => {
