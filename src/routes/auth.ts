@@ -38,7 +38,7 @@ router.post('/login', (req, res) => {
 
     if (user) {
       const token = jwt.sign({ username: user.username, role: user.role, id: user.id }, 'orderportal-signing-key-2019');
-      res.cookie('session', token);
+      res.cookie('session', token, { secure: true, httpOnly: true, sameSite: 'strict' });
       res.redirect(next || '/products');
       return;
     }
