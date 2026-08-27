@@ -32,7 +32,9 @@ app.get('/', (req, res) => res.redirect('/login'));
 
 app.get('/notify', (req, res) => {
   const msg = (req.query.msg as string) || '';
-  res.send(`<html><body><div class="alert">${msg}</div><p><a href="/products">Continue</a></p></body></html>`);
+  const escapeHtml = (str: string) => str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+  const safeMsg = escapeHtml(msg);
+  res.send(`<html><body><div class="alert">${safeMsg}</div><p><a href="/products">Continue</a></p></body></html>`);
 });
 
 app.use(authRoutes);
