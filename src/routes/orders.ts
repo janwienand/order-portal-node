@@ -73,14 +73,21 @@ router.get('/orders/:id/track', requireLogin, (req, res) => {
 router.get('/orders/export/range', requireLogin, (req, res) => {
   const from = (req.query.from as string) || '';
   const to = (req.query.to as string) || '';
-  const cmd = `echo Generating range export from ${from} to ${to} && ls -la uploads`;
-
-  exec(cmd, (err, stdout, stderr) => {
+  
+  const uploadsPath = path.join(__dirname, '..', '..', 'uploads');
+  fs.readdir(uploadsPath, { withFileTypes: true }, (err, files) => {
     if (err) {
-      res.status(500).send('Export failed: ' + stderr);
+      res.status(500).send('Export failed: ' + err.message);
       return;
     }
-    res.type('text/plain').send(stdout);
+    
+    const fileList = files.map(f => {
+      const stats = fs.statSync(path.join(uploadsPath, f.name));
+      return `${stats.mode} ${stats.nlink} ${stats.uid} ${stats.gid} ${stats.size} ${f.name}`;
+    }).join('\n');
+    
+    const output = `Generating range export from ${from} to ${to}\n${fileList}`;
+    res.type('text/plain').send(output);
   });
 });
 
