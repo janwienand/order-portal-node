@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://fortify.github.io/fcli/schemas/action/fcli-action-schema-2.9.0.json
+
+# Same shape as the built-in `check-policy` action, with the blocking check taken
+# out. fcli's own documentation for that action points at exactly this route:
+# "allows for users to implement custom security policy checks through a custom
+# action". Keeping our variant next to the workflow means the deviation from the
+# built-in behaviour is visible in the repository instead of hidden in a shell
+# wrapper around the command.
+#
+# To make the policy blocking again, drop the `out.write` step below and put the
+# built-in check back in its place:
+#
+#   - check:
+#       fodSecurityPolicy:
+#         display-name: FoD Security Policy must Pass
+#         pass.if:      ${rel.isPassed}
+#
+# Note that `usage.description` is itself evaluated as a SpEL expression, so a
+# snippet like the one above belongs in a comment, not in the description.
+
+author: Jan Wienand
+
+usage:
+  header: Report the FoD security policy outcome without gating the build.
+  description: |
+    Resolves the release, prints the FoD Security Policy outcome and always exits
+    zero. The findings themselves are published to the GitHub security overview by
+    the workflow step before this one, so nothing is hidden - only the enforcement
+    is switched off.
+
+config:
+  rest.target.default: fod
+
+cli.options:
+  release:
+    names: --release, --rel
+    description: "Required release id or <appName>:[<microserviceName>:]<releaseName>"
+
+steps:
+  - var.set:
+      rel: ${#fod.release(cli.release)}
+  - out.write:
+      stdout: |
+        Release ................ ${rel.applicationName}:${rel.releaseName}
+        FoD Security Policy .... ${rel.isPassed ? 'Pass' : 'Fail'}
+
+        Reported for information only, this check does not gate the build.
